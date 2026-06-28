@@ -3,6 +3,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import BillingButton from '@/components/BillingButton'
+import TossPortalButton from '@/components/TossPortalButton'
 
 /**
  * =============================================================================
@@ -11,8 +12,13 @@ import BillingButton from '@/components/BillingButton'
  *
  * 🎯 이 파일의 역할:
  *   로그인한 사용자의 개인 대시보드 페이지입니다.
- *   사용자 프로필 정보와 구독 상태를 표시하며,
+ *   사용자 프로필 정보와 구독 상태, 결제 수단 정보를 표시하며,
  *   구독 상태에 따라 다른 UI와 기능을 제공합니다.
+ *
+ * 💳 결제 수단 정보 표시:
+ *   - Stripe 구독 중인 경우: BillingButton (Stripe Customer Portal)
+ *   - Toss billing key가 등록된 경우: TossPortalButton (Toss 구독 관리)
+ *   - 두 결제 수단이 모두 등록된 경우: 두 버튼 모두 표시
  *
  * 🔐 SSR 인증 패턴 (서버 사이드 인증):
  *   서버 컴포넌트에서 getUser()로 사용자 인증을 확인하는 패턴:
@@ -50,6 +56,10 @@ import BillingButton from '@/components/BillingButton'
  * 실제 개발 시에는 Supabase CLI의 `supabase gen types` 명령어로
  * 데이터베이스 스키마에서 자동으로 타입을 생성하는 것이 좋습니다.
  * (npm run supabase:gen-types  또는  supabase gen types typescript --local)
+ *
+ * toss_billing_key: Toss Payments에 등록된 빌링키가 있으면 값이 존재합니다.
+ *   - null: 아직 Toss 빌링키를 등록하지 않음
+ *   - string: Toss Payments에 빌링키가 등록됨 (네이버페이/카카오페이/신용카드)
  */
 type Profile = {
   id: string
@@ -57,6 +67,7 @@ type Profile = {
   avatar_url: string | null
   subscription_status: 'free' | 'pro' | 'enterprise' | null
   subscription_end_date: string | null
+  toss_billing_key: string | null
 }
 
 /**
@@ -241,6 +252,7 @@ export default async function DashboardPage() {
             borderRadius: '12px',
             boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
             padding: '1.5rem',
+            marginBottom: '1.5rem',
           }}
         >
           <h2 style={{ fontSize: '1.125rem', fontWeight: 600, marginBottom: '1rem' }}>
@@ -251,14 +263,14 @@ export default async function DashboardPage() {
             구독 상태에 따른 조건부 렌더링:
             subscription_status 값에 따라 완전히 다른 UI를 표시합니다.
 
-            실제 프로덕션에서는 Stripe Webhook을 통해
+            실제 프로덕션에서는 Stripe Webhook + Toss Webhook을 통해
             subscription_status가 자동으로 업데이트됩니다.
-            (checkout.session.completed → profiles 업데이트)
+            (checkout.session.completed / toss.PaymentAction → profiles 업데이트)
           */}
           {profile?.subscription_status === 'pro' ||
           profile?.subscription_status === 'enterprise' ? (
             <div>
-              {/* 구독 중인 경우: 플랜 배지 + 결제 관리 버튼 */}
+              {/* 구독 중인 경우: 플랜 배지 + 결제 관리 버튼들 */}
               <div
                 style={{
                   display: 'inline-block',
@@ -288,8 +300,17 @@ export default async function DashboardPage() {
                 BillingButton: Stripe Customer Portal로 이동하는 버튼입니다.
                 구독 변경/해지, 결제 수단 변경, 결제 내역 조회 등을 할 수 있습니다.
                 Stripe가 호스팅하는 UI이므로 별도 페이지 구현이 필요 없습니다.
+                (해외 카드/신용카드 결제자용)
               */}
               <BillingButton />
+
+              {/*
+                TossPortalButton: Toss Payments 구독 관리 페이지로 이동하는 버튼입니다.
+                Toss 빌링키 기반 정기 결제를 관리합니다.
+                (네이버페이/카카오페이/국내 카드 결제자용)
+                toss_billing_key가 있으면 Toss 결제 수단이 등록된 것이므로 표시합니다.
+              */}
+              {profile.toss_billing_key && <TossPortalButton />}
             </div>
           ) : (
             <div>
@@ -327,6 +348,121 @@ export default async function DashboardPage() {
                 업그레이드하기
               </Link>
             </div>
+          )}
+        </div>
+
+        {/* ── 결제 수단 정보 카드 ── */}
+        {/*
+          결제 수단 정보: 사용자가 등록한 결제 수단의 상태를 표시합니다.
+          Stripe 구독 여부와 Toss 빌링키 등록 여부를 각각 보여줍니다.
+
+          이 정보를 표시하는 이유:
+          - 사용자가 어떤 결제 수단으로 구독했는지 명확히 알 수 있음
+          - Toss 빌링키가 없는데 Toss로 결제했다면 문제 진단에 도움
+          - 다중 결제 수단 관리 시 각 수단의 상태를 한눈에 파악 가능
+
+          toss_billing_key 값:
+          - null 또는 undefined: Toss 빌링키 미등록
+          - 문자열 값 존재: Toss에 빌링키 등록 완료 (구체적인 키 값은 보안상 노출하지 않음)
+        */}
+        <div
+          style={{
+            backgroundColor: 'white',
+            borderRadius: '12px',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
+            padding: '1.5rem',
+          }}
+        >
+          <h2 style={{ fontSize: '1.125rem', fontWeight: 600, marginBottom: '1rem' }}>
+            💳 결제 수단
+          </h2>
+
+          <div
+            style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}
+          >
+            {/* Stripe 구독 상태 */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+              }}
+            >
+              <span
+                style={{
+                  width: '8px',
+                  height: '8px',
+                  borderRadius: '50%',
+                  backgroundColor:
+                    profile?.subscription_status === 'pro' ||
+                    profile?.subscription_status === 'enterprise'
+                      ? '#22c55e'
+                      : '#d1d5db',
+                  display: 'inline-block',
+                }}
+              />
+              <span style={{ fontWeight: 500, color: '#374151' }}>
+                Stripe (해외 카드):
+              </span>
+              <span style={{ color: '#6b7280', fontSize: '0.875rem' }}>
+                {profile?.subscription_status === 'pro' ||
+                profile?.subscription_status === 'enterprise'
+                  ? '✅ 구독 중'
+                  : '❌ 미구독'}
+              </span>
+            </div>
+
+            {/* Toss 빌링키 등록 상태 */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+              }}
+            >
+              <span
+                style={{
+                  width: '8px',
+                  height: '8px',
+                  borderRadius: '50%',
+                  backgroundColor: profile?.toss_billing_key
+                    ? '#22c55e'
+                    : '#d1d5db',
+                  display: 'inline-block',
+                }}
+              />
+              <span style={{ fontWeight: 500, color: '#374151' }}>
+                Toss (네이버페이/카카오페이/국내카드):
+              </span>
+              <span style={{ color: '#6b7280', fontSize: '0.875rem' }}>
+                {profile?.toss_billing_key
+                  ? '✅ 빌링키 등록됨'
+                  : '❌ 미등록'}
+              </span>
+            </div>
+          </div>
+
+          {/*
+            추가 안내: Toss 빌링키가 없는 사용자에게 등록 방법 안내
+            사용자가 Toss 결제를 원하면 /pricing 페이지에서
+            TossPaymentWidget을 통해 결제할 수 있습니다.
+          */}
+          {!profile?.toss_billing_key && (
+            <p
+              style={{
+                marginTop: '1rem',
+                fontSize: '0.8rem',
+                color: '#9ca3af',
+                borderTop: '1px solid #f3f4f6',
+                paddingTop: '0.75rem',
+              }}
+            >
+              💡 Toss 결제를 등록하려면{' '}
+              <Link href="/pricing" style={{ color: '#2563eb' }}>
+                가격 페이지
+              </Link>
+              에서 Toss 결제로 구독하세요.
+            </p>
           )}
         </div>
       </div>

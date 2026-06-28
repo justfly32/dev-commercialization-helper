@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import SubscribeButton from '@/components/SubscribeButton'
+import TossPaymentWidget from '@/components/TossPaymentWidget'
 
 /**
  * =============================================================================
@@ -8,21 +9,25 @@ import SubscribeButton from '@/components/SubscribeButton'
  *
  * 🎯 이 파일의 역할:
  *   서비스의 구독 요금제를 소개하는 페이지입니다.
- *   사용자가 요금제를 확인하고 "구독 시작하기" 버튼을 통해
- *   Stripe Checkout 결제 페이지로 이동하여 구독을 시작할 수 있습니다.
+ *   사용자가 요금제를 확인하고 원하는 결제 방식을 선택할 수 있습니다.
  *
- * 💳 구독 흐름 (전체 과정):
- *   1. 사용자가 "구독 시작하기" 버튼 클릭
- *   2. SubscribeButton이 /api/stripe/checkout에 POST 요청 전송
- *   3. 서버 API에서 Stripe Checkout Session 생성
- *   4. 응답으로 받은 Checkout URL로 브라우저 리다이렉트
- *   5. Stripe 결제 페이지에서 카드 정보 입력 및 결제 완료
- *   6. Stripe가 설정된 success_url(/dashboard)로 리다이렉트
- *   7. 서버의 Stripe Webhook이 결제 완료를 감지하고 DB 업데이트
- *   8. 대시보드에서 구독 상태 확인 가능
+ * 💳 두 가지 결제 방식 (병행 운영):
+ *   ┌─────────────────────────────────────────────────────┐
+ *   │ 1. Stripe (해외 카드 / 글로벌 결제)                │
+ *   │    - SubscribeButton → /api/stripe/checkout        │
+ *   │    - 해외 사용자나 신용카드 선호 사용자 대상       │
+ *   │    - Stripe Checkout 페이지에서 카드 정보 입력     │
+ *   │                                                    │
+ *   │ 2. Toss Payments (국내 간편결제)                   │
+ *   │    - TossPaymentWidget → 네이버페이/카카오페이/    │
+ *   │      신용카드 등 국내 결제 수단 지원               │
+ *   │    - 국내 사용자 대상, 한국형 결제 환경 제공       │
+ *   │    - Stripe Webhook + Toss Webhook 모두 대응       │
+ *   └─────────────────────────────────────────────────────┘
  *
  * 🖥️ 서버 컴포넌트:
- *   SubscribeButton은 'use client' 클라이언트 컴포넌트이지만
+ *   SubscribeButton과 TossPaymentWidget 모두
+ *   'use client' 클라이언트 컴포넌트이지만
  *   서버 컴포넌트에서 안전하게 임포트하여 사용할 수 있습니다.
  *   Next.js가 자동으로 클라이언트 번들을 분리하여 처리합니다.
  */
@@ -181,6 +186,7 @@ export default function PricingPage() {
             SubscribeButton: Stripe Checkout으로 연결되는 구독 버튼입니다.
             클릭하면 /api/stripe/checkout에 POST 요청을 보내고
             Stripe 결제 페이지로 리다이렉트됩니다.
+            (해외 카드/글로벌 결제용)
           */}
           <SubscribeButton />
         </div>
@@ -235,6 +241,69 @@ export default function PricingPage() {
           >
             문의하기
           </Link>
+        </div>
+      </div>
+
+      {/* ─────────────────────────────────────────────────────── */}
+      {/* Toss 결제 섹션 (국내 간편결제 대안)                     */}
+      {/* ─────────────────────────────────────────────────────── */}
+      {/*
+        Toss Payments 결제 위젯: Stripe 외에도 Toss Payments를
+        통한 국내 결제 수단을 제공합니다.
+
+        왜 Toss Payments를 병행하나요?
+        - 국내 사용자에게 네이버페이/카카오페이 등 익숙한 결제 수단 제공
+        - Stripe의 해외 수수료 대비 국내 카드 수수료 절감 가능
+        - 한국 사용자 전환율 향상 (간편결제 지원 시 구매 전환율 ↑)
+        - 두 결제 백엔드가 모두 구독 상태를 업데이트하므로
+          어느 쪽으로 결제해도 동일한 혜택을 받을 수 있음
+
+        참고: TossPaymentWidget은 'use client' 컴포넌트입니다.
+        서버 컴포넌트에서 임포트해도 Next.js가 자동으로
+        클라이언트 번들을 분리하여 처리합니다.
+      */}
+      <div
+        style={{
+          marginTop: '2rem',
+          width: '100%',
+          maxWidth: '900px',
+        }}
+      >
+        <div
+          style={{
+            backgroundColor: 'white',
+            borderRadius: '12px',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
+            padding: '2rem',
+          }}
+        >
+          <h2
+            style={{
+              fontSize: '1.25rem',
+              fontWeight: 600,
+              marginBottom: '0.5rem',
+            }}
+          >
+            💳 Toss 결제 (네이버페이/카카오페이/신용카드)
+          </h2>
+          <p
+            style={{
+              fontSize: '0.875rem',
+              color: '#6b7280',
+              marginBottom: '1.5rem',
+            }}
+          >
+            국내 결제 수단을 선호하시나요? Stripe 외에도 Toss Payments를 통해
+            네이버페이, 카카오페이, 신용카드 등으로 간편하게 결제할 수 있습니다.
+          </p>
+
+          {/*
+            TossPaymentWidget: Toss Payments SDK를 통해 결제를 처리하는
+            클라이언트 컴포넌트입니다. 사용자가 결제 수단을 선택하면
+            Toss 결제창을 띄우고, 성공 시 /api/toss/confirm을 통해
+            결제를 승인합니다. 이후 Toss Webhook이 구독 상태를 업데이트합니다.
+          */}
+          <TossPaymentWidget />
         </div>
       </div>
     </main>
