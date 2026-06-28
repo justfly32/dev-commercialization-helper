@@ -1,0 +1,39 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# ── 의존성 ──
+node_modules/
+.pnp
+.pnp.js
+
+# ── 빌드 결과 ──
+.next/
+out/
+
+# ── 환경 변수 (민감 정보) ──
+.env*.local
+.env.production
+.env.development
+
+# ── IDE ──
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ── OS ──
+.DS_Store
+Thumbs.db
+
+# ── 로그 ──
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ── 테스트 커버리지 ──
+coverage/
+.nyc_output/
+
+# ── 타입스크립트 ──
+*.tsbuildinfo
+next-env.d.ts
